@@ -258,7 +258,7 @@ def down(hb: Habitica, task: str, no_cron: bool, show_json: bool) -> None:
 # @click.option('--ids', is_flag=True)  ### TODO
 @click.pass_obj
 def status(hb: Habitica, show_all: bool) -> None:
-    """View current task progress"""
+    """View current task progress and configured CLI aliases"""
     user_data = hb.get("/user")["data"]
     ### TODO: Refresh cron file based on this information:
     click.echo(
@@ -267,6 +267,9 @@ def status(hb: Habitica, show_all: bool) -> None:
             datetime.fromisoformat(user_data["lastCron"]).astimezone(hb.cron_tz),
         )
     )
+    aliases: dict[str, list[str]] = {}
+    for alias, tid in hb.aliases.items():
+        aliases.setdefault(tid, []).append(alias)
     task_lines = {}
     for task in hb.get("/tasks/user")["data"]:
         if task["type"] == "daily":
@@ -300,12 +303,10 @@ def status(hb: Habitica, show_all: bool) -> None:
             # task["completed"]
             continue
         txt += " " + task["text"]
+        if task["id"] in aliases:
+            txt += " (" + ", ".join(aliases[task["id"]]) + ")"
         task_lines[task["id"]] = txt
     tasks_order = user_data["tasksOrder"]
-    if show_all:
-        to_show = {tid for order in tasks_order.values() for tid in order}
-    else:
-        to_show = set(hb.aliases.values())
     for header, key in [
         ("HABITS", "habits"),
         ("DAILIES", "dailys"),
@@ -314,7 +315,7 @@ def status(hb: Habitica, show_all: bool) -> None:
     ]:
         click.echo(header)
         for tid in tasks_order[key]:
-            if tid in to_show:
+            if show_all or tid in aliases:
                 click.echo(task_lines[tid])
         click.echo()
 
